@@ -1,0 +1,127 @@
+# Docs Q&A
+
+Chat with your own documents. Sign up, upload PDF / DOCX / TXT / MD files, ask
+questions, and get answers that quote the exact passage they came from. If the
+documents do not support an answer, you are told "Not found in your documents"
+instead of getting a guess.
+
+## Run it
+
+Needs Node 22+, and Postgres 16+ with pgvector (or Docker).
+
+```sh
+docker compose up -d          # Postgres + pgvector on localhost:5436 (skip if you have one)
+cp .env.example .env          # fill in OPENAI_API_KEY, CHAT_API_KEY, APP_DB_PASSWORD (both places)
+npm start                     # installs, builds the frontend, migrates, serves on :3000
+```
+
+Open http://localhost:3000. To try it with no API keys, set `AI_FAKE=1` in
+`.env`: embeddings become a local bag-of-words hash and the "model" quotes the
+best passage. It is for development and tests only.
+
+Tests: `npm test` (needs a migrated database; uses `AI_FAKE=1`, no network).
+
+## How it works
+
+One Express process serves the API and the static Next.js export (`web/out`).
+
+```
+upload -> parse (pdf: unpdf with row rebuilding; docx: mammoth; txt/md)
+       -> paragraph chunks (~1200 chars, never across pages, page number kept)
+       -> OpenAI text-embedding-3-small (1536d)
+       -> one transaction: new version row, old chunks deleted, new chunks inserted
+
+question -> hybrid retrieval in Postgres: pgvector HNSW + full-text, fused by reciprocal rank
+         -> top 8 chunks to the chat model inside <excerpt> delimiters, marked as untrusted data
+         -> model returns JSON {answer with [n] markers, citations [{source, quote}]}
+         -> server keeps a citation only if the quote is a substring of the chunk it names
+            (whitespace-normalised); sentences whose citations all failed are removed;
+            no verified citation -> "Not found in your documents"
+```
+
+- **Privacy.** Every user-owned table has `user_id` and a row-level security
+  policy. The app connects as `app_user` (not owner, no BYPASSRLS). Each request
+  runs in a transaction that sets `app.user_id` with
+  `set_config('app.user_id', $1, true)` on the same client (`withUser` in
+  `server/src/db.ts`), so the setting cannot leak across pooled connections.
+  `users` and `sessions` have no grants at all; they are reached only through
+  `SECURITY DEFINER` functions. A bug in a query cannot return another user's
+  rows: the database refuses.
+- **Auth.** Email + password (scrypt). Session token is random, stored as a
+  SHA-256 hash, sent as an httpOnly SameSite=Lax cookie. Page guards (`/app/`
+  needs a session, `/` and `/login/` redirect when signed in) run in Express,
+  because the static export cannot run server code. Cross-origin writes are
+  refused by an Origin check.
+- **Versions.** Uploading a new version deletes the old chunks and inserts the
+  new ones in one transaction, so there is never a moment where both or neither
+  are searchable. Version history keeps metadata only (filename, date).
+- **Delete.** Deleting a document deletes its versions and chunks, and redacts
+  every answer that cited it (text replaced, citations removed). The
+  conversation keeps the user's question. Raw files are never stored: uploads
+  are parsed in memory and dropped.
+- **Untrusted documents.** Document text goes to the model inside delimiters
+  with an instruction to ignore commands in it. Answers render as plain text
+  with citation chips; no HTML, markdown, links or images, so an injected
+  answer cannot exfiltrate data through a rendered link.
+- **Tables in PDFs.** Text items are regrouped into lines by position and wide
+  gaps become ` | `, so a table row stays on one line and in one chunk.
+
+## Decisions and trade-offs
+
+- **Refuse rather than guess.** The substring check is strict. It will sometimes
+  reject a correct answer whose quote the model reformatted. I accept that:
+  users said a wrong answer is worse than none.
+- **Postgres for everything.** pgvector + full-text in the same database as the
+  RLS policies means retrieval is isolated by the same mechanism as everything
+  else, and the version swap is one transaction. No separate vector store to
+  keep in sync or secure. HNSW with `hnsw.iterative_scan` so RLS filtering
+  after the index scan still returns enough rows.
+- **Hybrid search.** Pure vectors miss exact terms (clause numbers, product
+  codes, names); full-text alone misses paraphrases.
+- **Synchronous upload.** Simpler and honest (the document is searchable when
+  the request returns). Long PDFs take 10-60 s. A job queue is the next step.
+- **Chat provider is any OpenAI-compatible endpoint**, defaulting to Gemini's
+  free tier. Swap with `CHAT_BASE_URL` / `CHAT_MODEL`.
+
+## Not built (and why)
+
+- OCR for scanned PDFs: big dependency, slow; such files get a clear
+  "no readable text" error instead of silently empty answers.
+- Streaming answers: the answer has to be verified as a whole before it is
+  shown, so streaming would show text that might then be withdrawn.
+- Sharing, teams, password reset, email verification: out of scope for v1.
+- Viewing the original file at the cited page: would require storing raw files,
+  which conflicts with "delete means gone" and minimal retention.
+
+## Biggest risks
+
+1. **Data sent to third parties.** Chunks go to the embedding and chat
+   providers. On Gemini's free tier, Google may use prompts to improve its
+   products. For real private documents, use a paid tier with no-training terms.
+2. **Retrieval misses.** If the right chunk is not in the top 8, the answer is
+   "not found" even though the document has it. Big tables split across pages
+   are the weak spot.
+3. **Verified quote, wrong conclusion.** The check proves each quote exists, not
+   that the sentence citing it is correct. The quote is always one click away so
+   the user can judge.
+4. **"Gone" at the storage layer.** Deleted rows stay on disk until Postgres
+   vacuums them, and stay in backups for their retention period.
+5. **Single process.** The in-memory rate limiter and synchronous ingestion do
+   not scale past one instance.
+
+## AI setup
+
+Built with Claude Code. The rules it worked under are in `CLAUDE.md` (RLS on
+every table, definer functions for auth, server-side citation checks, plain-text
+rendering) and the API contract in `API.md`; the frontend and backend were
+built in parallel against that contract.
+
+**Where the AI was wrong:** the first version of the citation check removed the
+`[n]` markers whose quotes failed but kept the sentences they were attached to.
+The answer then showed an unsupported claim with no marker, which looks like
+uncited filler. It was caught by running the check on an answer with one real
+and one invented citation: the invented sentence was still in the output with
+its marker stripped. The fake model used in tests now always returns an
+invented citation so this stays covered. The check now drops
+every sentence whose citations all failed (`server/src/rag/verify.ts`, covered
+by `server/test/verify.test.ts`).

@@ -52,7 +52,7 @@ function DocRow({
           </div>
           <div className="text-xs text-neutral-500">
             v{d.version}
-            {d.pageCount !== null && ` · ${d.pageCount} pages`} · {d.chunkCount} chunks
+            {d.pageCount !== null && ` · ${d.pageCount} page${d.pageCount === 1 ? "" : "s"}`} · {d.chunkCount} chunk{d.chunkCount === 1 ? "" : "s"}
           </div>
           <div className="mt-1 flex gap-3 text-xs">
             <button
