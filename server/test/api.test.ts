@@ -40,8 +40,10 @@ test('isolation, versioning and delete', async () => {
   assert.match(r1.answer.citations[0].quote, /30 days/);
   assert.doesNotMatch(r1.answer.content, /Unverifiable/); // the fake model's bad citation was dropped
 
-  // B sees nothing of A's
+  // B sees nothing of A's, even with documents of their own
   assert.deepEqual((await (await json(b, '/api/documents')).json()).documents, []);
+  assert.equal((await upload(b, 'Employees receive 25 days of paid annual leave per year.')).status, 201);
+  assert.equal((await (await json(b, '/api/documents')).json()).documents.length, 1);
   assert.equal((await ask(b, 'How many days for refunds after purchase?')).answer.status, 'not_found');
   assert.equal((await json(b, `/api/documents/${id}`, { method: 'DELETE' })).status, 404);
   assert.equal((await json(b, `/api/conversations/${r1.conversationId}`)).status, 404);

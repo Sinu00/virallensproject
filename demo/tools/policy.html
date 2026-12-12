@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:#16191d;color:#d6dbe1;font:17px/1.45 Menlo,Monaco,monospace;height:900px;overflow:hidden}
+.bar{background:#24282e;color:#8b949e;font:13px -apple-system,Helvetica;padding:8px 16px}
+main{padding:18px 28px}
+.b{margin-bottom:16px;opacity:0;transition:opacity .25s}.b.on{opacity:1}
+.cmd{color:#e8c07d;white-space:pre-wrap}.cmd::before{content:"virallens=# ";color:#7ee787}
+.cmd.app::before{content:"virallens=> ";color:#79c0ff}
+.out{white-space:pre;color:#d6dbe1}.err{color:#ff7b72}
+</style></head><body><div class="bar">psql — virallens (output captured from the running database)</div><main>
+<div class="b" id="b0"><div class="cmd">-- as owner: row-level security on every user table
+select c.relname as table, c.relrowsecurity as rls, c.relforcerowsecurity as forced, p.polname as policy
+from pg_class c left join pg_policy p on p.polrelid = c.oid
+where c.relname in ('documents','document_versions','chunks','conversations','messages','citations') order by 1;</div><div class="out">       table       | rls | forced |   policy   
+-------------------+-----+--------+------------
+ chunks            | t   | t      | owner_only
+ citations         | t   | t      | owner_only
+ conversations     | t   | t      | owner_only
+ document_versions | t   | t      | owner_only
+ documents         | t   | t      | owner_only
+ messages          | t   | t      | owner_only
+(6 rows)</div></div>
+<div class="b" id="b1"><div class="cmd">select pg_get_expr(polqual, polrelid) as using_expr from pg_policy where polrelid = 'documents'::regclass;</div><div class="out">                                    using_expr                                    
+----------------------------------------------------------------------------------
+ (user_id = (NULLIF(current_setting('app.user_id'::text, true), ''::text))::uuid)
+(1 row)</div></div>
+<div class="b" id="b2"><div class="cmd">-- the role the app connects as
+select rolname, rolsuper, rolbypassrls from pg_roles where rolname = 'app_user';</div><div class="out"> rolname  | rolsuper | rolbypassrls 
+----------+----------+--------------
+ app_user | f        | f
+(1 row)</div></div>
+<div class="b" id="b3"><div class="cmd app">-- connected as app_user
+select count(*) from users;</div><div class="out err">ERROR:  permission denied for table users</div></div>
+</main></body></html>

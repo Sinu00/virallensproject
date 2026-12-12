@@ -75,16 +75,20 @@ export async function answerQuestion(
 /** Stub mode (AI_STUB=1), dev/test/demo only: quotes the sentence that best matches the question. */
 function fakeModel(question: string, chunks: Retrieved[]): ModelOut {
   if (/zzz-not-found/i.test(question)) return { found: false };
-  const words = new Set(question.toLowerCase().match(/[a-z0-9$%.]{3,}/g) ?? []);
-  let best = { score: -1, sentence: '', source: 'S1' };
+  const STOP = new Set(['what', 'which', 'when', 'where', 'does', 'have', 'with', 'this', 'that', 'from', 'your', 'many', 'much', 'were', 'there', 'about', 'they', 'their', 'into', 'than', 'then', 'will', 'would', 'should', 'could']);
+  const terms = (s: string) => (s.toLowerCase().match(/[a-z0-9$%.]{4,}/g) ?? []).filter((w) => !STOP.has(w));
+  const words = new Set(terms(question));
+  let best = { score: 0, sentence: '', source: 'S1' };
   chunks.slice(0, 3).forEach((c, i) => {
     for (const s of c.content.replace(/\n(?=[a-z$0-9])/g, ' ').split(/\n|(?<=[.!?])\s/)) {
       const sentence = normalise(s).slice(0, 240);
       if (sentence.length < 12) continue;
-      const score = (sentence.toLowerCase().match(/[a-z0-9$%.]{3,}/g) ?? []).filter((w) => words.has(w)).length - i * 0.5;
+      const score = new Set(terms(sentence).filter((w) => words.has(w))).size;
       if (score > best.score) best = { score, sentence, source: `S${i + 1}` };
     }
   });
+  // Like the real model is told to: nothing clearly relevant means "not found".
+  if (best.score < 2) return { found: false };
   return {
     found: true,
     // The second citation is deliberately invented: verification must drop it and its sentence.
