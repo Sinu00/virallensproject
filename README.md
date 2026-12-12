@@ -7,19 +7,45 @@ instead of getting a guess.
 
 ## Run it
 
-Needs Node 22+, and Postgres 16+ with pgvector (or Docker).
+Needs Node 22+ and Docker (or your own Postgres 16+ with pgvector).
 
-```sh
-docker compose up -d          # Postgres + pgvector on localhost:5436 (skip if you have one)
-cp .env.example .env          # fill in OPENAI_API_KEY, CHAT_API_KEY, APP_DB_PASSWORD (both places)
-npm start                     # installs, builds the frontend, migrates, serves on :3000
-```
+1. Copy the env file:
 
-Open http://localhost:3000. To try it with no API keys, set `AI_FAKE=1` in
-`.env`: embeddings become a local bag-of-words hash and the "model" quotes the
-best passage. It is for development and tests only.
+   ```sh
+   cp .env.example .env
+   ```
 
-Tests: `npm test` (needs a migrated database; uses `AI_FAKE=1`, no network).
+2. Open `.env` and paste your keys after the `=` on these two lines (they are
+   the first two settings in the file):
+
+   ```
+   OPENAI_API_KEY=sk-...        # OpenAI, for embeddings
+   CHAT_API_KEY=...             # Google AI Studio key for Gemini (or see the file to use OpenAI for chat)
+   ```
+
+   Nothing else needs changing for a local run.
+
+3. Start everything:
+
+   ```sh
+   docker compose up -d && npm start
+   ```
+
+   This starts Postgres with pgvector on port 5436, installs dependencies,
+   builds the frontend, runs migrations and serves the app on
+   http://localhost:3000.
+
+If a key is missing or wrong, the app still starts. The server prints which
+key is missing, and uploads and questions show a message naming the key (for
+example "Embeddings not configured: OPENAI_API_KEY is missing", or "OpenAI
+rejected OPENAI_API_KEY (HTTP 401)"). If Postgres is not running or not
+migrated, the server says so and stops.
+
+No keys at all? Set `AI_STUB=1` in `.env`: embeddings become a local hash and a
+stub model quotes the best matching sentence. It makes no API calls and is
+meant for trying the flow and for tests (the demo video uses it).
+
+Tests: `npm test` (needs the database migrated; runs in stub mode, no network).
 
 ## How it works
 

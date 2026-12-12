@@ -1,4 +1,5 @@
 import { config } from '../config.js';
+import { providerError } from './providerError.js';
 
 export type ChatMessage = { role: 'system' | 'user' | 'assistant'; content: string };
 
@@ -18,7 +19,7 @@ export async function completeJson(messages: ChatMessage[], attempt = 0): Promis
     await new Promise((r) => setTimeout(r, 1500 * 2 ** attempt));
     return completeJson(messages, attempt + 1);
   }
-  if (!res.ok) throw new Error(`chat failed: ${res.status} ${(await res.text()).slice(0, 300)}`);
+  if (!res.ok) throw await providerError(res, `Chat model (${config.chatModel})`, 'CHAT_API_KEY');
   const json = (await res.json()) as { choices: { message: { content: string | null } }[] };
   const text = json.choices?.[0]?.message?.content ?? '';
   return parseJsonLoose(text);

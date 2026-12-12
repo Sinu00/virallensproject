@@ -55,7 +55,7 @@ export async function answerQuestion(
   const notFound: Answer = { status: 'not_found', content: NOT_FOUND, citations: [] };
   if (!chunks.length) return notFound;
 
-  const out = (config.aiFake ? fakeModel(question, chunks) : await completeJson(buildMessages(question, chunks, history))) as ModelOut | null;
+  const out = (config.aiStub ? fakeModel(question, chunks) : await completeJson(buildMessages(question, chunks, history))) as ModelOut | null;
   if (!out || out.found !== true || typeof out.answer !== 'string' || !Array.isArray(out.citations)) return notFound;
 
   const byKey = new Map(chunks.map((c, i) => [`S${i + 1}`, { key: `S${i + 1}`, content: c.content }]));

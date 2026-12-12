@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
 import { config } from '../config.js';
+import { providerError } from './providerError.js';
 
 export const EMBED_DIM = 1536;
 
 export async function embed(texts: string[]): Promise<number[][]> {
-  if (config.aiFake) return texts.map(fakeEmbedding);
+  if (config.aiStub) return texts.map(fakeEmbedding);
   const out: number[][] = [];
   for (let i = 0; i < texts.length; i += 96) {
     const batch = texts.slice(i, i + 96).map((t) => t.slice(0, 8000));
@@ -23,12 +24,12 @@ async function embedBatch(input: string[], attempt = 0): Promise<number[][]> {
     await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
     return embedBatch(input, attempt + 1);
   }
-  if (!res.ok) throw new Error(`embeddings failed: ${res.status} ${(await res.text()).slice(0, 300)}`);
+  if (!res.ok) throw await providerError(res, 'OpenAI embeddings', 'OPENAI_API_KEY');
   const json = (await res.json()) as { data: { index: number; embedding: number[] }[] };
   return json.data.sort((a, b) => a.index - b.index).map((d) => d.embedding);
 }
 
-/** Dev/test only: bag-of-words hashed into the vector so similar text lands close. */
+/** Stub mode (AI_STUB=1), dev/test/demo only: bag-of-words hashed into the vector so similar text lands close. */
 function fakeEmbedding(text: string): number[] {
   const v = new Array(EMBED_DIM).fill(0);
   for (const w of text.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []) {

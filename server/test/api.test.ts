@@ -1,8 +1,8 @@
-// Integration test against a migrated database with AI_FAKE=1 (no network).
+// Integration test against a migrated database with AI_STUB=1 (no network).
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AddressInfo } from 'node:net';
-process.env.AI_FAKE = '1';
+process.env.AI_STUB = '1';
 const { createApp } = await import('../src/app.js');
 const { pool } = await import('../src/db.js');
 

@@ -5,7 +5,12 @@ import { config } from './config.js';
 
 const dir = path.join(config.root, 'server', 'migrations');
 const client = new pg.Client({ connectionString: config.migrateDatabaseUrl() });
-await client.connect();
+try {
+  await client.connect();
+} catch (err: any) {
+  console.error(`\n  Cannot connect to Postgres with MIGRATE_DATABASE_URL (${err?.code ?? err?.message}).\n  Is it running? With Docker:  docker compose up -d\n`);
+  process.exit(1);
+}
 try {
   // app_user: login, not superuser, no BYPASSRLS, owns nothing.
   const pw = config.appDbPassword();
@@ -26,6 +31,10 @@ try {
       await client.query('commit');
     } catch (err) {
       await client.query('rollback');
+      if ((err as any)?.message?.includes('extension "vector"')) {
+        console.error('\n  pgvector is not installed on this Postgres. Use the docker compose database or install pgvector.\n');
+        process.exit(1);
+      }
       throw err;
     }
   }
