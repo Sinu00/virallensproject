@@ -35,6 +35,24 @@ Needs Node 22+ and Docker (or your own Postgres 16+ with pgvector).
    builds the frontend, runs migrations and serves the app on
    http://localhost:3000.
 
+**The `docker compose` step was not verified on the machine this was built on**:
+pulling `pgvector/pgvector:pg17` from Docker Hub timed out there. Everything
+after it (`npm start` from a fresh clone: install, build, migrate, serve) was
+verified against a local Postgres. If the compose route fails for you, any
+Postgres 16+ with the pgvector extension available works instead:
+
+1. Use a role that can create extensions and roles (a superuser is simplest)
+   and create a database: `createdb virallens`.
+2. In `.env`, point `MIGRATE_DATABASE_URL` at it, for example
+   `postgres://YOUR_USER@localhost:5432/virallens`.
+3. Run `npm start` (without the `docker compose` part). The migration creates
+   the `vector` and `citext` extensions and the non-privileged `app_user` role
+   the app connects as.
+
+For reference, the build machine used Homebrew PostgreSQL 18 with Homebrew
+pgvector. If the server stops with "pgvector is not installed on this
+Postgres", the extension is missing from that server.
+
 If a key is missing or wrong, the app still starts. The server prints which
 key is missing, and uploads and questions show a message naming the key (for
 example "Embeddings not configured: OPENAI_API_KEY is missing", or "OpenAI embeddings
