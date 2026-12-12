@@ -1,0 +1,13 @@
+{
+  "name": "docs-qa",
+  "private": true,
+  "scripts": {
+    "setup": "npm ci --prefix server && npm ci --prefix web",
+    "build": "npm run build --prefix web",
+    "migrate": "npm run migrate --prefix server",
+    "serve": "npm start --prefix server",
+    "start": "npm run setup && npm run build && npm run migrate && npm run serve",
+    "typecheck": "npm run typecheck --prefix server && npm run typecheck --prefix web",
+    "test": "npm test --prefix server"
+  }
+}
