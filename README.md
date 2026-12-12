@@ -37,7 +37,7 @@ Needs Node 22+ and Docker (or your own Postgres 16+ with pgvector).
 
 If a key is missing or wrong, the app still starts. The server prints which
 key is missing, and uploads and questions show a message naming the key (for
-example "Embeddings not configured: OPENAI_API_KEY is missing", or "OpenAI
+example "Embeddings not configured: OPENAI_API_KEY is missing", or "OpenAI embeddings
 rejected OPENAI_API_KEY (HTTP 401)"). If Postgres is not running or not
 migrated, the server says so and stops.
 

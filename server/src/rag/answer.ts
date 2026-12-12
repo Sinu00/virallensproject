@@ -72,15 +72,25 @@ export async function answerQuestion(
   };
 }
 
-/** Dev/test only: quotes the first sentence of the best excerpt. */
+/** Stub mode (AI_STUB=1), dev/test/demo only: quotes the sentence that best matches the question. */
 function fakeModel(question: string, chunks: Retrieved[]): ModelOut {
   if (/zzz-not-found/i.test(question)) return { found: false };
-  const sentence = normalise(chunks[0].content).split(/(?<=[.!?])\s/)[0].slice(0, 200);
+  const words = new Set(question.toLowerCase().match(/[a-z0-9$%.]{3,}/g) ?? []);
+  let best = { score: -1, sentence: '', source: 'S1' };
+  chunks.slice(0, 3).forEach((c, i) => {
+    for (const s of c.content.replace(/\n(?=[a-z$0-9])/g, ' ').split(/\n|(?<=[.!?])\s/)) {
+      const sentence = normalise(s).slice(0, 240);
+      if (sentence.length < 12) continue;
+      const score = (sentence.toLowerCase().match(/[a-z0-9$%.]{3,}/g) ?? []).filter((w) => words.has(w)).length - i * 0.5;
+      if (score > best.score) best = { score, sentence, source: `S${i + 1}` };
+    }
+  });
   return {
     found: true,
-    answer: `Your documents say: ${sentence} [1] Unverifiable claim. [2]`,
+    // The second citation is deliberately invented: verification must drop it and its sentence.
+    answer: `According to your documents: ${best.sentence} [1] Unverifiable claim. [2]`,
     citations: [
-      { n: 1, source: 'S1', quote: sentence },
+      { n: 1, source: best.source, quote: best.sentence },
       { n: 2, source: 'S1', quote: 'this text is not in the excerpt at all' },
     ],
   };
